@@ -39,7 +39,9 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-export default async function jjWorkspacePlugin(bb: BbPluginApi): Promise<void> {
+export default async function jjWorkspacePlugin(
+  bb: BbPluginApi,
+): Promise<void> {
   const host = bb.hosts.experimental_client({
     contract: jjWorkspaceHostContract,
     experimental_signals: jjWorkspaceHostSignals,
@@ -149,7 +151,18 @@ export default async function jjWorkspacePlugin(bb: BbPluginApi): Promise<void> 
       });
     },
     async restore(context) {
-      const workspaceName = context.previous.environment.branchName;
+      const workspaceName =
+        context.previous.environment.branchName ??
+        (
+          await host.call(
+            "findBookmark",
+            {
+              sourcePath: context.projectCheckout.path,
+              threadId: context.thread.id,
+            },
+            { hostId: context.host.id, timeoutMs: INSPECT_TIMEOUT_MS },
+          )
+        ).name;
       if (workspaceName === null) {
         return {
           status: "failed",

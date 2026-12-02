@@ -236,6 +236,26 @@ describe.skipIf(!jjAvailable)("jj workspace host entry", () => {
     await harness.experimental_dispose();
   });
 
+  it("finds a thread's bookmark by the thread id it ends with", async () => {
+    const { sourcePath, dataDir } = await createColocatedSource();
+    await run("jj", sourcePath, "bookmark", "create", "bb/fix-it-thr_abc", "-r", "@-");
+    await run("jj", sourcePath, "git", "export");
+    const harness = createHarness(dataDir);
+    expect(
+      await harness.experimental_call("findBookmark", {
+        sourcePath,
+        threadId: "thr_abc",
+      }),
+    ).toEqual({ name: "bb/fix-it-thr_abc" });
+    expect(
+      await harness.experimental_call("findBookmark", {
+        sourcePath,
+        threadId: "thr_none",
+      }),
+    ).toEqual({ name: null });
+    await harness.experimental_dispose();
+  });
+
   it("refuses a plain git source with a typed message", async () => {
     const { root, dataDir } = await createColocatedSource();
     const plainGit = join(root, "plain");

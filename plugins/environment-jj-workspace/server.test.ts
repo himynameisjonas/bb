@@ -50,6 +50,7 @@ async function setup(
       return { status: "created", path: WORKSPACE_PATH, baseBranch: "main" };
     }
     if (call.method === "remove") return { status: "removed" };
+    if (call.method === "findBookmark") return { name: "bb/found" };
     throw new Error(`unexpected host method ${call.method}`);
   };
   const { bb, harness } = createFakePluginHost({
@@ -165,47 +166,56 @@ describe("jj workspace provider", () => {
     });
   });
 
-  it("restores on the previous bookmark", async () => {
-    const { provider, harness, createContext } = await setup();
-    const { suggestedBranchName: _unused, ...restoreBase } = createContext;
-    await provider.restore?.({
-      ...restoreBase,
-      previous: {
-        environment: {
-          id: "env-retired",
-          name: null,
-          projectId: PROJECT_ID,
-          hostId: HOST_ID,
-          path: WORKSPACE_PATH,
-          isGitRepo: true,
-          isWorktree: true,
-          branchName: "bb/original",
-          baseBranch: "main",
-          defaultBranch: "main",
-          mergeBaseBranch: "main",
-          status: "destroyed",
-          environmentProviderId: JJ_WORKSPACE_ENVIRONMENT_PROVIDER_ID,
-          lifecycle: {
-            phase: "destroyed",
-            retireAt: null,
-            teardown: { status: "removed", attempt: 1 },
+  it.each([
+    { branchName: "bb/original", workspaceName: "bb/original" },
+    { branchName: null, workspaceName: "bb/found" },
+  ])(
+    "restores on bookmark $workspaceName when the branch name was $branchName",
+    async ({ branchName, workspaceName }) => {
+      const { provider, harness, createContext } = await setup();
+      const { suggestedBranchName: _unused, ...restoreBase } = createContext;
+      await provider.restore?.({
+        ...restoreBase,
+        previous: {
+          environment: {
+            id: "env-retired",
+            name: null,
+            projectId: PROJECT_ID,
+            hostId: HOST_ID,
+            path: WORKSPACE_PATH,
+            isGitRepo: true,
+            isWorktree: true,
+            branchName,
+            baseBranch: "main",
+            defaultBranch: "main",
+            mergeBaseBranch: "main",
+            status: "destroyed",
+            environmentProviderId: JJ_WORKSPACE_ENVIRONMENT_PROVIDER_ID,
+            lifecycle: {
+              phase: "destroyed",
+              retireAt: null,
+              teardown: { status: "removed", attempt: 1 },
+            },
+            hostLifecycle: "active",
+            environmentProviderSelection: null,
+            environmentProviderInstanceKey: THREAD_ID,
+            managed: true,
+            workspaceProvisionType: "managed-worktree",
+            createdAt: 1,
+            updatedAt: 2,
           },
-          hostLifecycle: "active",
-          environmentProviderSelection: null,
-          environmentProviderInstanceKey: THREAD_ID,
-          managed: true,
-          workspaceProvisionType: "managed-worktree",
-          createdAt: 1,
-          updatedAt: 2,
+          resource: null,
         },
-        resource: null,
-      },
-      pathKey: "replacement",
-      attempt: 2,
-    });
-    expect(harness.experimental_hostRpcCalls[0]?.input).toMatchObject({
-      workspaceName: "bb/original",
-      branchMode: "reuse-existing",
-    });
-  });
+        pathKey: "replacement",
+        attempt: 2,
+      });
+      const create = harness.experimental_hostRpcCalls.find(
+        (call) => call.method === "create",
+      );
+      expect(create?.input).toMatchObject({
+        workspaceName,
+        branchMode: "reuse-existing",
+      });
+    },
+  );
 });

@@ -23,6 +23,12 @@ export const jjWorkspaceHostContract = defineRpcContract({
       })
       .strict(),
   },
+  findBookmark: {
+    input: z
+      .object({ sourcePath: z.string().min(1), threadId: z.string().min(1) })
+      .strict(),
+    output: z.object({ name: z.string().min(1).nullable() }).strict(),
+  },
   create: {
     input: z
       .object({

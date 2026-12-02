@@ -5,7 +5,7 @@ import {
   resolveCheckoutChildPath,
   resolveCheckoutTargetPath,
 } from "bb-environment-provider-host/checkout-paths";
-import { readDefaultBranch } from "bb-environment-provider-host/git";
+import { readDefaultBranch, runGit } from "bb-environment-provider-host/git";
 import {
   detectColocatedJjSource,
   runJj,
@@ -73,6 +73,18 @@ export function createJjWorkspaceHostEntry() {
             workspaceAddHelp?.stdout.includes("--colocate") ?? false,
           colocatedJjSource: await detectColocatedJjSource(input.sourcePath),
         };
+      },
+
+      async findBookmark(input) {
+        const refs = await runGit(
+          ["for-each-ref", "--format=%(refname:short)", "refs/heads/"],
+          { cwd: input.sourcePath },
+        );
+        const name = refs.stdout
+          .split("\n")
+          .map((line) => line.trim())
+          .find((line) => line.endsWith(input.threadId));
+        return { name: name ?? null };
       },
 
       async create(input, context) {

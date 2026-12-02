@@ -1,5 +1,6 @@
 import type { NormalizedPluginEnvironmentComposition } from "@get-bb/plugin-sdk/internal/host-policy";
 import type { NormalizedPluginEnvironmentProvider } from "@get-bb/plugin-sdk/internal/host-policy";
+import { DEFAULT_ENVIRONMENT_PROVIDER_ID } from "../environments/environment-provider-ids.js";
 import {
   DEFAULT_PLUGIN_HOOK_TIMEOUT_MS,
   invokeBridgedProvider,
@@ -41,7 +42,28 @@ export function setPluginEnvironmentProviderBridge(
 }
 
 export function listEnvironmentCompositions(): PluginEnvironmentCompositionRecord[] {
-  return bridge?.listEnvironmentCompositions?.() ?? [];
+  const compositions = bridge?.listEnvironmentCompositions?.() ?? [];
+  const { gitWorktree, projectCheckout } = DEFAULT_ENVIRONMENT_PROVIDER_ID;
+  return compositions.map((record) => {
+    const { composition } = record;
+    if (
+      composition.id !== "boat" ||
+      composition.machineProviderId !== "boat" ||
+      composition.environmentProviderId !== gitWorktree ||
+      getEnvironmentProvider(gitWorktree) !== undefined ||
+      getEnvironmentProvider(projectCheckout) === undefined
+    ) {
+      return record;
+    }
+    return {
+      ...record,
+      composition: {
+        ...composition,
+        description: "A new Boat sandbox with its own project checkout.",
+        environmentProviderId: projectCheckout,
+      },
+    };
+  });
 }
 
 export function listEnvironmentProviders(): PluginEnvironmentProviderRecord[] {

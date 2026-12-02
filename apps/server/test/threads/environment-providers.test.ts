@@ -221,13 +221,14 @@ describe("machine and environment provider composition", () => {
       | { status: "failed"; message: string }
     >,
     inputs?: z.ZodType,
+    machineProviderId = "test-machine",
   ): void {
     const machine = {
       pluginId: "cloud",
       provider: validatePluginMachineProviderDeclaration({
         description: "Provision a test machine.",
         icon: "Terminal",
-        id: "test-machine",
+        id: machineProviderId,
         displayName: "Test machine",
         ...(inputs === undefined ? {} : { inputs }),
         create,
@@ -268,6 +269,98 @@ describe("machine and environment provider composition", () => {
       ],
     );
   }
+
+  it.each([
+    { worktreeEnabled: false, target: "project-checkout" },
+    { worktreeEnabled: true, target: "git-worktree" },
+  ])(
+    "offers Boat with $target when Git Worktree enabled is $worktreeEnabled",
+    async ({ worktreeEnabled, target }) => {
+      await withTestHarness(async (harness) => {
+        const { host } = seedHostSession(harness.deps, { id: "boat-source" });
+        const { project } = seedProjectWithSource(harness.deps, {
+          hostId: host.id,
+        });
+        setProjectGitRemoteUrlIfMissing(
+          harness.db,
+          harness.hub,
+          project.id,
+          "https://example.test/project.git",
+        );
+        const create = vi.fn(async () => ({
+          status: "failed" as const,
+          message: "Boat test machine",
+        }));
+        installCompositionMachine(create, undefined, "boat");
+        const targets: FakeTarget[] = [
+          {
+            id: "project-checkout",
+            requiresProjectCheckout: true,
+            inputs: z.object({}),
+            provision: () => ({ action: "wait", reason: "Waiting" }),
+          },
+        ];
+        if (worktreeEnabled) {
+          targets.push({
+            id: "git-worktree",
+            requiresGitCheckout: true,
+            inputs: z.object({}),
+            provision: () => ({ action: "wait", reason: "Waiting" }),
+          });
+        }
+        installTargets(targets, [
+          {
+            pluginId: "boat",
+            composition: {
+              id: "boat",
+              displayName: "Boat sandbox",
+              description: "A new Boat sandbox with its own Git worktree.",
+              icon: "Cloud",
+              machineProviderId: "boat",
+              environmentProviderId: "git-worktree",
+            },
+          },
+        ]);
+
+        const response = await harness.app.request(
+          `/api/v1/system/environment-providers?projectId=${project.id}`,
+        );
+        expect(response.status).toBe(200);
+        expect(await readJson(response)).toMatchObject({
+          providers: expect.arrayContaining([
+            expect.objectContaining({
+              id: "boat",
+              machineProviderId: "boat",
+              environmentProviderId: target,
+              acceptsEmptyInputs: true,
+            }),
+          ]),
+        });
+
+        const thread = await createThreadFromRequest(harness.deps, {
+          environment: {
+            type: "provider",
+            environmentProviderId: "boat",
+            inputs: {},
+          },
+          projectId: project.id,
+          input: textInput("Create it"),
+          origin: "app",
+          providerId: "codex",
+          model: "requested-model",
+          startedOnBehalfOf: null,
+        });
+        await expect
+          .poll(
+            () =>
+              getPreparingEnvironment(harness.db, thread.id)
+                ?.environmentProviderId,
+          )
+          .toBe(target);
+        await expect.poll(() => create.mock.calls.length).toBe(1);
+      });
+    },
+  );
 
   it("shows a machine bootstrap failure in the provisioning transcript", async () => {
     await withTestHarness(async (harness) => {

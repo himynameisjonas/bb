@@ -41,6 +41,10 @@ export class JjWorkspace extends Workspace {
       args.shellPath === undefined ? {} : { shellPath: args.shellPath };
   }
 
+  override async getCurrentBranch(): Promise<string | null> {
+    return this.bookmark;
+  }
+
   override async commit(options: CommitOptions): Promise<CommitResult> {
     return withJjRepoLock(this.layout, async () => {
       const before = await readJjWorkingCopyCommits(

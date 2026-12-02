@@ -67,6 +67,7 @@ describe.skipIf(!jjAvailable)("provisioning a jj workspace path", () => {
     const hostWorkspace = await provisionWorkspace({ path: workspacePath });
     expect(hostWorkspace.isGitRepo).toBe(true);
     expect(hostWorkspace.isWorktree).toBe(true);
+    expect(await hostWorkspace.getCurrentBranch()).toBe("bb/thread-1");
 
     await fs.writeFile(path.join(workspacePath, "work.txt"), "work\n", "utf8");
     const porcelain = (
